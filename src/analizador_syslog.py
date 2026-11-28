@@ -11,7 +11,7 @@ from typing import Any
 
 SEVERIDADES_VALIDAS = {"INFO", "WARNING", "ERROR", "CRITICAL"}
 COLUMNAS_REQUERIDAS = {"timestamp", "device", "severity", "message"}
-RUTA_DATOS = Path(__file__).resolve().parents[2] / "data" / "registros_syslog.csv"
+RUTA_DATOS = Path(__file__).resolve().parents[1] / "data" / "registros_syslog.csv"
 
 
 def _parsear_fecha(valor: str | None, nombre: str) -> date | None:
