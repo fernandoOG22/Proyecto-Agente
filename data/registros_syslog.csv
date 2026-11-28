@@ -1,0 +1,19 @@
+timestamp,device,severity,message
+2026-11-25T08:45:12,SW-01,INFO,Inicio de operación normal
+2026-11-25T09:02:31,SW-01,ERROR,Puerto Gi0/1 perdió conexión
+2026-11-25T09:03:10,RT-01,WARNING,Latencia elevada en la conexión WAN
+2026-11-25T09:05:44,SW-01,ERROR,Puerto Gi0/1 perdió conexión
+2026-11-25T09:18:06,AP-02,INFO,Dispositivo reiniciado correctamente
+2026-11-25T09:27:53,RT-01,CRITICAL,Servicio DHCP no responde
+2026-11-25T09:29:02,RT-01,CRITICAL,Servicio DHCP no responde
+2026-11-25T10:03:27,SW-02,WARNING,Temperatura superior al umbral recomendado
+2026-11-25T10:21:41,AP-02,ERROR,Fallo de autenticación de cliente
+2026-11-25T10:34:19,SW-02,INFO,Puerto Gi0/3 volvió a estado activo
+2026-11-25T11:12:08,RT-01,ERROR,No se recibió respuesta DNS
+2026-11-26T08:15:00,SW-01,INFO,Inicio de operación normal
+2026-11-26T08:48:32,SW-01,WARNING,Errores de paquetes detectados en Gi0/2
+2026-11-26T09:14:17,RT-01,CRITICAL,Servicio DHCP no responde
+2026-11-26T09:42:55,AP-02,INFO,Conexión inalámbrica establecida
+2026-11-26T10:05:23,SW-02,ERROR,Puerto Gi0/3 perdió conexión
+2026-11-26T10:11:39,SW-02,ERROR,Puerto Gi0/3 perdió conexión
+2026-11-26T10:32:14,RT-01,INFO,Servicio DNS operativo
