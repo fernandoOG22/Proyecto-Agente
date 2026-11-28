@@ -1,23 +1,98 @@
-# Proyecto-Agente
+# Analizador conversacional de registros Syslog
 
-Agente conversacional local para consultar y resumir registros de red (syslog) guardados en CSV. El proyecto usará Python, herramientas MCP por HTTP y Gemma 4 e2b mediante Ollama.
+## Introducción
 
-## Alcance
+Este proyecto es un agente conversacional local que permite consultar y resumir registros de red almacenados en un archivo CSV. El usuario escribe preguntas en español y el modelo Gemma 4 e2b, ejecutado mediante Ollama, puede solicitar herramientas para buscar eventos o generar resúmenes.
 
-El agente analizará registros preparados previamente. No monitoreará equipos en vivo ni modificará configuraciones de red. El archivo incluido en `data/` contiene datos simulados para la demostración.
+El sistema utiliza **Python** para procesar los registros, **MCP (Model Context Protocol)** para exponer las funciones de análisis como herramientas y **Ollama** para ejecutar el modelo localmente.
 
-## Estado inicial
+Los registros incluidos son simulados para la demostración. El agente analiza información guardada; no captura tráfico, no monitorea equipos en vivo y no modifica configuraciones de red.
 
-- CSV de ejemplo con eventos de red.
-- Funciones Python para buscar eventos y generar resúmenes.
-- Siguiente etapa: exponer las funciones como herramientas MCP y conectarlas con el chat local.
+## Cómo funciona
 
-## Ejecutar el analizador inicial
+1. El usuario escribe una pregunta en la terminal.
+2. El agente (src/agente.py) envía la pregunta y las herramientas disponibles a Gemma mediante Ollama.
+3. Si la pregunta requiere consultar datos, Gemma solicita una herramienta MCP.
+4. El cliente MCP llama al servidor (src/servidor_mcp.py).
+5. El servidor utiliza las funciones de src/analizador_syslog.py para buscar o resumir los registros de data/registros_syslog.csv.
+6. El resultado vuelve a Gemma, que responde al usuario en español.
 
-Requiere Python 3.11 o posterior. Desde la carpeta raíz del repositorio:
+El servidor MCP escucha en http://127.0.0.1:8000/mcp y Ollama en http://127.0.0.1:11434. Ambos servicios se ejecutan localmente en la misma computadora que el agente.
 
-```powershell
-python src/analizador_syslog.py
-```
+### Herramientas disponibles
 
-Este comando muestra un resumen de los registros de ejemplo.
+- **buscar_registros**: filtra por dispositivo, severidad, fecha inicial, fecha final o texto del mensaje.
+- **resumir_registros**: cuenta eventos por severidad y dispositivo, y muestra mensajes repetidos; permite filtrar por dispositivo y fechas.
+
+## Requisitos
+
+- Windows 10/11.
+- Python 3.11 o posterior.
+- Git, si se clonará el repositorio.
+- Ollama instalado y en ejecución.
+- El modelo gemma4:e2b descargado en Ollama.
+
+## Instalación
+
+Abre PowerShell en la carpeta donde guardarás el proyecto y clona el repositorio:
+
+    git clone https://github.com/fernandoOG22/Proyecto-Agente.git
+    cd Proyecto-Agente
+
+Crea y activa un entorno virtual de Python:
+
+    python -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+
+Instala todas las dependencias de Python desde el archivo incluido:
+
+    python -m pip install -r requirements.txt
+
+Instala Ollama desde su sitio oficial si aún no está instalado. Después, descarga el modelo:
+
+    ollama pull gemma4:e2b
+
+Para confirmar que el modelo está disponible:
+
+    ollama list
+
+> Si PowerShell bloquea la activación del entorno virtual, ejecuta Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned en esa terminal y vuelve a activar el entorno. El cambio solo aplica a la sesión actual.
+
+## Ejecución
+
+Primero asegúrate de que Ollama esté en ejecución. Luego abre **dos terminales** desde la carpeta raíz del proyecto.
+
+### Terminal 1: servidor MCP
+
+    .\.venv\Scripts\Activate.ps1
+    python src/servidor_mcp.py
+
+Mantén esta terminal abierta. El servidor espera las solicitudes del agente.
+
+### Terminal 2: agente conversacional
+
+    .\.venv\Scripts\Activate.ps1
+    python src/agente.py
+
+Escribe una pregunta en español. Para cerrar el agente, escribe salir.
+
+### Preguntas de ejemplo
+
+- ¿Qué eventos críticos hubo el 25 de noviembre de 2026?
+- Busca errores del dispositivo SW-01.
+- ¿Qué mensajes se repitieron en RT-01?
+- Resume los eventos del 25 al 26 de noviembre de 2026.
+
+## Archivos principales
+
+- data/registros_syslog.csv: conjunto de datos de ejemplo.
+- src/analizador_syslog.py: carga, valida, filtra y resume registros.
+- src/servidor_mcp.py: publica las funciones del analizador como herramientas MCP.
+- src/agente.py: conecta la conversación con Ollama y el servidor MCP.
+- requirements.txt: dependencias de Python instalables con pip install -r requirements.txt.
+
+## Solución de problemas
+
+- **No se puede conectar con MCP**: confirma que la terminal 1 siga ejecutando servidor_mcp.py.
+- **No se puede conectar con Ollama o no encuentra el modelo**: abre Ollama y confirma que ollama list muestre gemma4:e2b. Si falta, ejecuta ollama pull gemma4:e2b.
+- **No encuentra un módulo de Python**: activa .venv y ejecuta python -m pip install -r requirements.txt.
