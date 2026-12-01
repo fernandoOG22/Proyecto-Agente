@@ -96,3 +96,35 @@ Escribe una pregunta en español. Para cerrar el agente, escribe salir.
 - **No se puede conectar con MCP**: confirma que la terminal 1 siga ejecutando servidor_mcp.py.
 - **No se puede conectar con Ollama o no encuentra el modelo**: abre Ollama y confirma que ollama list muestre gemma4:e2b. Si falta, ejecuta ollama pull gemma4:e2b.
 - **No encuentra un módulo de Python**: activa .venv y ejecuta python -m pip install -r requirements.txt.
+
+## Evidencia de ejecución
+
+Las siguientes capturas muestran el inicio del servidor MCP, la inicialización del agente y dos consultas realizadas sobre los registros simulados.
+
+### 1. Servidor MCP en ejecución
+
+El servidor inicia correctamente y queda escuchando en la dirección local http://127.0.0.1:8000.
+
+![Servidor MCP en ejecución](docs/capturas/01-servidor-mcp.png)
+
+### 2. Agente listo para recibir preguntas
+
+El agente se conecta y muestra la solicitud para que el usuario escriba una pregunta.
+
+![Agente inicializado](docs/capturas/02-agente-inicializado.png)
+
+### 3. Consulta de eventos críticos de RT-01
+
+Pregunta: **¿Cuántos eventos críticos tuvo RT-01 y cuáles son?**
+
+El agente encuentra tres eventos críticos y muestra sus marcas de tiempo y mensajes.
+
+![Consulta de eventos críticos en RT-01](docs/capturas/03-eventos-criticos-rt-01.png)
+
+### 4. Consulta de errores de SW-02
+
+Pregunta: **¿Qué eventos de error tuvo SW-02?**
+
+El agente encuentra dos eventos de error y muestra sus marcas de tiempo y mensajes.
+
+![Consulta de errores en SW-02](docs/capturas/04-errores-sw-02.png)
