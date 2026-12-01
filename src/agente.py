@@ -58,87 +58,106 @@ def obtener_texto_resultado(resultado: Any) -> str:
     return "\n".join(bloques_texto) or "La herramienta no devolvió contenido."
 
 
-async def iniciar_chat() -> None:
-    """Conecta con MCP y Ollama, y mantiene el chat hasta escribir 'salir'."""
-    cliente_ollama = AsyncClient(host=URL_OLLAMA)
-
-    print("Analizador de registros Syslog")
-    print("Escribe 'salir' para terminar.\n")
-
+async def responder_pregunta(
+    cliente_ollama: AsyncClient,
+    historial: list[Any],
+) -> str:
+    """Responde una pregunta usando una sesión MCP nueva para cada turno."""
     async with Client(URL_MCP) as cliente_mcp:
         herramientas_mcp = (await cliente_mcp.list_tools()).tools
         herramientas_ollama = preparar_herramientas(herramientas_mcp)
         nombres_herramientas = {herramienta.name for herramienta in herramientas_mcp}
 
-        historial: list[Any] = [
-            {
-                "role": "system",
-                "content": INSTRUCCIONES.strip(),
-            }
-        ]
+        respuesta = await cliente_ollama.chat(
+            model=MODELO,
+            messages=historial,
+            tools=herramientas_ollama,
+        )
 
-        while True:
-            pregunta = input("Tú: ").strip()
+        rondas = 0
+        while (
+            respuesta.message.tool_calls
+            and rondas < MAX_RONDAS_HERRAMIENTAS
+        ):
+            historial.append(respuesta.message)
 
-            if pregunta.lower() == "salir":
-                print("Chat terminado.")
-                break
+            for llamada in respuesta.message.tool_calls:
+                nombre = llamada.function.name
+                argumentos = dict(llamada.function.arguments)
 
-            if not pregunta:
-                continue
+                if nombre not in nombres_herramientas:
+                    contenido = f"Herramienta no disponible: {nombre}"
+                else:
+                    resultado = await cliente_mcp.call_tool(nombre, argumentos)
+                    contenido = obtener_texto_resultado(resultado)
 
-            historial.append({"role": "user", "content": pregunta})
+                historial.append(
+                    {
+                        "role": "tool",
+                        "tool_name": nombre,
+                        "content": contenido,
+                    }
+                )
 
+            rondas += 1
             respuesta = await cliente_ollama.chat(
                 model=MODELO,
                 messages=historial,
                 tools=herramientas_ollama,
             )
 
-            rondas = 0
-            while (
-                respuesta.message.tool_calls
-                and rondas < MAX_RONDAS_HERRAMIENTAS
-            ):
-                historial.append(respuesta.message)
+        if respuesta.message.tool_calls:
+            return (
+                "Alcancé el límite de consultas a herramientas para esta "
+                "pregunta. Intenta dividirla en consultas más pequeñas."
+            )
 
-                for llamada in respuesta.message.tool_calls:
-                    nombre = llamada.function.name
-                    argumentos = dict(llamada.function.arguments)
+        historial.append(respuesta.message)
+        return respuesta.message.content or "No recibí una respuesta de texto del modelo."
 
-                    if nombre not in nombres_herramientas:
-                        contenido = f"Herramienta no disponible: {nombre}"
-                    else:
-                        resultado = await cliente_mcp.call_tool(
-                            nombre,
-                            argumentos,
-                        )
-                        contenido = obtener_texto_resultado(resultado)
 
-                    historial.append(
-                        {
-                            "role": "tool",
-                            "tool_name": nombre,
-                            "content": contenido,
-                        }
-                    )
+async def iniciar_chat() -> None:
+    """Conecta con Ollama y mantiene el chat hasta escribir 'salir'."""
+    cliente_ollama = AsyncClient(host=URL_OLLAMA)
 
-                rondas += 1
-                respuesta = await cliente_ollama.chat(
-                    model=MODELO,
-                    messages=historial,
-                    tools=herramientas_ollama,
-                )
+    print("Analizador de registros Syslog")
+    print("Escribe 'salir' para terminar.\n")
 
-            if respuesta.message.tool_calls:
-                print(
-                    "Agente: alcancé el límite de consultas a herramientas "
-                    "para esta pregunta. Intenta dividirla en consultas más pequeñas.\n"
-                )
-                continue
+    historial: list[Any] = [
+        {
+            "role": "system",
+            "content": INSTRUCCIONES.strip(),
+        }
+    ]
 
-            historial.append(respuesta.message)
-            print(f"Agente: {respuesta.message.content}\n")
+    while True:
+        pregunta = input("Tú: ").strip()
+
+        if pregunta.lower() == "salir":
+            print("Chat terminado.")
+            break
+
+        if not pregunta:
+            continue
+
+        inicio_turno = len(historial)
+        historial.append({"role": "user", "content": pregunta})
+
+        try:
+            texto = await responder_pregunta(cliente_ollama, historial)
+        except Exception as error:
+            # Descarta los mensajes parciales del turno para no contaminar
+            # el historial con una llamada a herramienta que falló.
+            del historial[inicio_turno:]
+            print(
+                "Agente: No pude completar la consulta porque se interrumpió "
+                "una conexión con MCP u Ollama "
+                f"({type(error).__name__}). Verifica que ambos servicios "
+                "sigan activos y vuelve a intentarlo.\n"
+            )
+            continue
+
+        print(f"Agente: {texto}\n")
 
 
 if __name__ == "__main__":
