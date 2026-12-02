@@ -195,6 +195,197 @@ def resumir_eventos(
     }
 
 
+def comparar_periodos(
+    period_1_start: str,
+    period_1_end: str,
+    period_2_start: str,
+    period_2_end: str,
+    device: str | None = None,
+    ruta: str | Path | None = None,
+) -> dict[str, Any]:
+    """Compara los registros de dos periodos por severidad y dispositivo."""
+    fechas = {
+        "period_1_start": _parsear_fecha(period_1_start, "period_1_start"),
+        "period_1_end": _parsear_fecha(period_1_end, "period_1_end"),
+        "period_2_start": _parsear_fecha(period_2_start, "period_2_start"),
+        "period_2_end": _parsear_fecha(period_2_end, "period_2_end"),
+    }
+
+    for nombre, valor in fechas.items():
+        if valor is None:
+            raise ValueError(f"El parámetro '{nombre}' es obligatorio.")
+
+    if fechas["period_1_start"] > fechas["period_1_end"]:
+        raise ValueError("period_1_start no puede ser posterior a period_1_end.")
+    if fechas["period_2_start"] > fechas["period_2_end"]:
+        raise ValueError("period_2_start no puede ser posterior a period_2_end.")
+
+    registros = cargar_registros(ruta)
+    periodo_1 = _filtrar_registros(
+        registros,
+        device=device,
+        start_date=period_1_start,
+        end_date=period_1_end,
+    )
+    periodo_2 = _filtrar_registros(
+        registros,
+        device=device,
+        start_date=period_2_start,
+        end_date=period_2_end,
+    )
+
+    def resumir(registros_periodo: list[dict[str, Any]]) -> dict[str, Any]:
+        return {
+            "total_eventos": len(registros_periodo),
+            "eventos_por_severidad": {
+                severidad: sum(
+                    registro["severity"] == severidad
+                    for registro in registros_periodo
+                )
+                for severidad in sorted(SEVERIDADES_VALIDAS)
+            },
+            "eventos_por_dispositivo": dict(
+                sorted(Counter(
+                    registro["device"] for registro in registros_periodo
+                ).items())
+            ),
+        }
+
+    resumen_1 = resumir(periodo_1)
+    resumen_2 = resumir(periodo_2)
+
+    def calcular_variacion(valor_1: int, valor_2: int) -> dict[str, Any]:
+        diferencia = valor_2 - valor_1
+        porcentaje = round((diferencia / valor_1) * 100, 2) if valor_1 else None
+        return {
+            "diferencia": diferencia,
+            "porcentaje": porcentaje,
+        }
+
+    dispositivos = sorted(
+        set(resumen_1["eventos_por_dispositivo"])
+        | set(resumen_2["eventos_por_dispositivo"])
+    )
+
+    return {
+        "filtro_dispositivo": device.strip().upper() if device and device.strip() else None,
+        "periodo_1": {
+            "inicio": period_1_start,
+            "fin": period_1_end,
+            **resumen_1,
+        },
+        "periodo_2": {
+            "inicio": period_2_start,
+            "fin": period_2_end,
+            **resumen_2,
+        },
+        "variacion_periodo_2_respecto_a_periodo_1": {
+            "total_eventos": calcular_variacion(
+                resumen_1["total_eventos"],
+                resumen_2["total_eventos"],
+            ),
+            "eventos_por_severidad": {
+                severidad: calcular_variacion(
+                    resumen_1["eventos_por_severidad"][severidad],
+                    resumen_2["eventos_por_severidad"][severidad],
+                )
+                for severidad in sorted(SEVERIDADES_VALIDAS)
+            },
+            "eventos_por_dispositivo": {
+                dispositivo: calcular_variacion(
+                    resumen_1["eventos_por_dispositivo"].get(dispositivo, 0),
+                    resumen_2["eventos_por_dispositivo"].get(dispositivo, 0),
+                )
+                for dispositivo in dispositivos
+            },
+        },
+    }
+
+
+def detectar_agrupaciones_eventos(
+    device: str,
+    gap_minutes: int = 10,
+    severity: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    ruta: str | Path | None = None,
+) -> dict[str, Any]:
+    """Agrupa eventos consecutivos del mismo dispositivo por cercanía temporal."""
+    if not device or not device.strip():
+        raise ValueError("El parámetro 'device' es obligatorio.")
+    if isinstance(gap_minutes, bool) or not isinstance(gap_minutes, int):
+        raise ValueError("gap_minutes debe ser un número entero.")
+    if not 1 <= gap_minutes <= 1440:
+        raise ValueError("gap_minutes debe estar entre 1 y 1440 minutos.")
+
+    dispositivo = device.strip().upper()
+    registros = cargar_registros(ruta)
+    encontrados = _filtrar_registros(
+        registros,
+        device=dispositivo,
+        severity=severity,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    encontrados.sort(key=lambda registro: datetime.fromisoformat(registro["timestamp"]))
+
+    agrupaciones: list[dict[str, Any]] = []
+    grupo_actual: list[dict[str, Any]] = []
+
+    def guardar_si_es_agrupacion(grupo: list[dict[str, Any]]) -> None:
+        if len(grupo) < 2:
+            return
+
+        inicio = datetime.fromisoformat(grupo[0]["timestamp"])
+        fin = datetime.fromisoformat(grupo[-1]["timestamp"])
+        agrupaciones.append(
+            {
+                "inicio": grupo[0]["timestamp"],
+                "fin": grupo[-1]["timestamp"],
+                "duracion_minutos": round((fin - inicio).total_seconds() / 60, 2),
+                "cantidad_eventos": len(grupo),
+                "eventos_por_severidad": dict(
+                    Counter(registro["severity"] for registro in grupo)
+                ),
+                "eventos": grupo,
+            }
+        )
+
+    for registro in encontrados:
+        if not grupo_actual:
+            grupo_actual = [registro]
+            continue
+
+        anterior = datetime.fromisoformat(grupo_actual[-1]["timestamp"])
+        actual = datetime.fromisoformat(registro["timestamp"])
+        diferencia_minutos = (actual - anterior).total_seconds() / 60
+
+        if diferencia_minutos <= gap_minutes:
+            grupo_actual.append(registro)
+        else:
+            guardar_si_es_agrupacion(grupo_actual)
+            grupo_actual = [registro]
+
+    guardar_si_es_agrupacion(grupo_actual)
+
+    return {
+        "device": dispositivo,
+        "filtros": {
+            "gap_minutes": gap_minutes,
+            "severity": severity.strip().upper() if severity and severity.strip() else None,
+            "start_date": start_date,
+            "end_date": end_date,
+        },
+        "total_eventos_analizados": len(encontrados),
+        "total_agrupaciones": len(agrupaciones),
+        "criterio": (
+            "Una agrupación contiene al menos dos eventos consecutivos del mismo "
+            "dispositivo cuya separación entre cada par no supera gap_minutes."
+        ),
+        "agrupaciones": agrupaciones,
+    }
+
+
 if __name__ == "__main__":
     import json
 
