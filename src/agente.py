@@ -7,7 +7,7 @@ from typing import Any
 from mcp import Client
 from ollama import AsyncClient
 
-MODELO = "gemma4:e2b"
+MODELO = "gemma4:e4b"
 URL_OLLAMA = "http://127.0.0.1:11434"
 URL_MCP = "http://127.0.0.1:8000/mcp"
 MAX_RONDAS_HERRAMIENTAS = 5
