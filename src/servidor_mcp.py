@@ -1,14 +1,16 @@
-"""Servidor MCP para consultar registros syslog."""
+"""Servidor MCP HTTP para consultar registros Syslog."""
 
 import json
 
 from mcp.server import MCPServer
+
 from analizador_syslog import (
     buscar_eventos,
     resumir_eventos,
     comparar_periodos,
     detectar_agrupaciones_eventos,
 )
+from configuracion import cargar_configuracion
 
 mcp = MCPServer("Analizador de registros Syslog")
 
@@ -22,13 +24,16 @@ def buscar_registros(
     text: str | None = None,
 ) -> str:
     """Busca registros por dispositivo, severidad, fechas o texto."""
-    resultado = buscar_eventos(
-        device=device,
-        severity=severity,
-        start_date=start_date,
-        end_date=end_date,
-        text=text,
-    )
+    try:
+        resultado = buscar_eventos(
+            device=device,
+            severity=severity,
+            start_date=start_date,
+            end_date=end_date,
+            text=text,
+        )
+    except ValueError as error:
+        resultado = {"error": str(error)}
     return json.dumps(resultado, ensure_ascii=False, indent=2)
 
 
@@ -39,11 +44,14 @@ def resumir_registros(
     end_date: str | None = None,
 ) -> str:
     """Resume los registros y muestra eventos repetidos."""
-    resultado = resumir_eventos(
-        device=device,
-        start_date=start_date,
-        end_date=end_date,
-    )
+    try:
+        resultado = resumir_eventos(
+            device=device,
+            start_date=start_date,
+            end_date=end_date,
+        )
+    except ValueError as error:
+        resultado = {"error": str(error)}
     return json.dumps(resultado, ensure_ascii=False, indent=2)
 
 
@@ -71,7 +79,6 @@ def comparar_periodos_registros(
         )
     except ValueError as error:
         resultado = {"error": str(error)}
-
     return json.dumps(resultado, ensure_ascii=False, indent=2)
 
 
@@ -99,13 +106,16 @@ def detectar_agrupaciones_temporales(
         )
     except ValueError as error:
         resultado = {"error": str(error)}
-
     return json.dumps(resultado, ensure_ascii=False, indent=2)
 
 
 if __name__ == "__main__":
+    configuracion = cargar_configuracion()
+    url = configuracion.mcp_url
+    print(f"Servidor MCP de Syslog disponible en {url}")
     mcp.run(
         transport="streamable-http",
-        host="127.0.0.1",
-        port=8000,
+        host=configuracion.mcp_host,
+        port=configuracion.mcp_port,
+        streamable_http_path=configuracion.mcp_path,
     )
