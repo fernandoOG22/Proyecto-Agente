@@ -135,22 +135,26 @@ El servidor inicia correctamente y queda escuchando en la dirección local http:
 
 ![Servidor MCP en ejecución](docs/capturas/01-servidor-mcp.png)
 
-### 2. Configuración y herramientas descubiertas
+### 2. Agente listo para recibir preguntas
 
-La captura debe mostrar el modelo, la URL de Ollama, la URL MCP y las cuatro herramientas descubiertas.
+La captura existente muestra el agente inicializado. Con la versión nueva, toma otra que incluya también el modelo, la URL de Ollama, la URL MCP y las cuatro herramientas descubiertas.
 
-![Configuración y herramientas descubiertas](docs/capturas/02-configuracion-y-herramientas.png)
+![Agente inicializado](docs/capturas/02-agente-inicializado.png)
 
-### 3. Flujo completo de una llamada MCP
+Captura nueva pendiente: `docs/capturas/05-configuracion-y-herramientas.png`.
 
-Usa una pregunta que necesite datos. La captura debe mostrar la pregunta, el nombre de la herramienta, sus argumentos, el resultado MCP y la respuesta final de Gemma.
+### 3. Respuesta de consulta y flujo MCP
 
-![Flujo de llamada MCP](docs/capturas/03-flujo-llamada-mcp.png)
+La captura existente muestra la respuesta a una consulta. Para cubrir el flujo completo que pide la práctica, toma una nueva que muestre también el nombre de la herramienta invocada, sus argumentos y el resultado MCP antes de la respuesta de Gemma.
 
-### 4. Error controlado de validación
+![Consulta de eventos críticos en RT-01](docs/capturas/03-eventos-criticos-rt-01.png)
 
-Pregunta de ejemplo: **Busca registros con severidad URGENT para el 25 de noviembre de 2026.** La herramienta debe devolver un mensaje comprensible sobre la severidad no válida y el agente debe explicarlo sin inventar resultados.
+Captura nueva pendiente: `docs/capturas/06-flujo-completo-llamada-mcp.png`.
 
-![Error controlado de validación](docs/capturas/04-error-validacion.png)
+### 4. Consulta de errores de SW-02
 
-Las capturas de respuestas anteriores pueden añadirse como evidencia complementaria.
+La captura existente muestra una consulta de errores como evidencia complementaria.
+
+![Consulta de errores en SW-02](docs/capturas/04-errores-sw-02.png)
+
+Captura nueva pendiente para completar el requisito de validación: inicia el chat y pregunta **“Busca registros con severidad URGENT para el 25 de noviembre de 2026”**. Guarda la evidencia como `docs/capturas/07-error-validacion.png`; debe verse el argumento enviado a MCP y el error claro devuelto por la herramienta.
