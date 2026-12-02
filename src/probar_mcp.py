@@ -4,11 +4,15 @@ import asyncio
 
 from mcp import Client
 
-URL_MCP = "http://127.0.0.1:8000/mcp"
+from configuracion import cargar_configuracion
 
 
 def mostrar_resultado(resultado) -> None:
-    """Imprime los bloques de texto devueltos por una herramienta MCP."""
+    """Imprime el resultado estructurado o los bloques de texto MCP."""
+    if resultado.structured_content is not None:
+        print(resultado.structured_content)
+        return
+
     if resultado.is_error:
         print("La herramienta MCP respondió con un error.")
 
@@ -18,8 +22,11 @@ def mostrar_resultado(resultado) -> None:
 
 
 async def main() -> None:
-    """Lista e invoca las herramientas MCP del analizador Syslog."""
-    async with Client(URL_MCP) as cliente:
+    """Lista e invoca herramientas MCP usando la configuración externa."""
+    configuracion = cargar_configuracion()
+    print(f"Servidor MCP configurado: {configuracion.mcp_url}")
+
+    async with Client(configuracion.mcp_url) as cliente:
         listado = await cliente.list_tools()
 
         print("Herramientas MCP disponibles:")
@@ -45,5 +52,5 @@ if __name__ == "__main__":
         print(f"No se pudo conectar con el servidor MCP: {error}")
         print(
             "Confirma que ejecutaste 'python src/servidor_mcp.py' "
-            "en otra terminal y que esa terminal sigue abierta."
+            "en otra terminal y revisa la URL MCP en el archivo .env."
         )
