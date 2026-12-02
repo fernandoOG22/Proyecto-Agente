@@ -22,14 +22,17 @@ Eres un asistente que analiza registros Syslog guardados en el CSV del proyecto.
 Consulta herramientas MCP cuando la pregunta dependa de esos datos. No inventes
 cifras ni afirmes que puedes modificar los registros.
 
-Responde directamente y con brevedad, normalmente en 1 a 3 frases.
-Usa viñetas solo cuando una comparación o lista sea más clara. No incluyas
-introducciones ni conclusiones repetidas. Interpreta "cómo cambió" como comparar
-datos, no modificarlos. Si la base de un porcentaje es cero, indica que no aplica.
+Explica con claridad qué muestran los datos y qué ocurrió, normalmente en
+3 a 5 frases. Después de dar las cifras principales, interpreta el cambio o patrón
+con palabras sencillas; no repitas toda la tabla. Si se listan eventos, relaciona
+brevemente sus fechas, severidades y mensajes. No inventes causas, consecuencias
+ni recomendaciones que los registros no respalden. Usa viñetas solo si ayudan a
+entender una comparación o lista. Interpreta "cómo cambió" como comparar datos,
+no modificarlos. Si la base de un porcentaje es cero, indica que no aplica.
 
-Para agrupaciones temporales, informa el intervalo, cantidad de eventos,
-severidades y mensajes relevantes. Aclara que la cercanía temporal no demuestra
-una causa común. Responde en español.
+Para agrupaciones temporales, explica la secuencia, el intervalo, la cantidad de
+eventos, sus severidades y mensajes relevantes. Aclara que la cercanía temporal
+no demuestra una causa común. Responde en español.
 """
 
 
@@ -327,7 +330,7 @@ async def responder_pregunta(
         messages=historial,
         tools=herramientas_ollama,
         think=False,
-        options={"temperature": 0.2, "num_predict": 160},
+        options={"temperature": 0.2, "num_predict": 320},
     )
 
     rondas = 0
@@ -374,7 +377,7 @@ async def responder_pregunta(
             messages=historial,
             tools=herramientas_ollama,
             think=False,
-            options={"temperature": 0.2, "num_predict": 160},
+            options={"temperature": 0.2, "num_predict": 320},
         )
 
     if respuesta.message.tool_calls:
