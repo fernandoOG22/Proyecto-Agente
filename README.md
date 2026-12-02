@@ -17,7 +17,7 @@ Los registros incluidos son simulados para la demostración. El agente analiza i
 5. El servidor utiliza las funciones de src/analizador_syslog.py para buscar o resumir los registros de data/registros_syslog.csv.
 6. El resultado vuelve a Gemma, que responde al usuario en español.
 
-El servidor MCP escucha en http://127.0.0.1:8000/mcp y Ollama en http://127.0.0.1:11434. Ambos servicios se ejecutan localmente en la misma computadora que el agente.
+El servidor MCP y Ollama se ejecutan localmente. Sus direcciones se leen desde `.env`; al iniciar el agente se muestran el modelo, la URL de la API de Ollama y la URL completa del servidor MCP. El cliente también enumera las herramientas descubiertas.
 
 ### Herramientas disponibles
 
@@ -50,6 +50,12 @@ Instala todas las dependencias de Python desde el archivo incluido:
 
     python -m pip install -r requirements.txt
 
+Crea la configuración local a partir del ejemplo:
+
+    Copy-Item .env.example .env
+
+Abre `.env` y ajusta el modelo y las direcciones si tu instalación usa otros valores. El archivo `.env` está excluido de Git. No contiene secretos en la configuración de ejemplo.
+
 Instala Ollama desde su sitio oficial si aún no está instalado. Después, descarga el modelo:
 
     ollama pull gemma4:e4b
@@ -60,23 +66,36 @@ Para confirmar que el modelo está disponible:
 
 > Si PowerShell bloquea la activación del entorno virtual, ejecuta Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned en esa terminal y vuelve a activar el entorno. El cambio solo aplica a la sesión actual.
 
+## Configuración
+
+Edita `.env` para cambiar los parámetros usados por ambos programas:
+
+    OLLAMA_MODEL=gemma4:e4b
+    OLLAMA_BASE_URL=http://127.0.0.1:11434
+    MCP_PROTOCOL=http
+    MCP_HOST=127.0.0.1
+    MCP_PORT=8000
+    MCP_PATH=/mcp
+
+El servidor MCP local usa HTTP sin TLS, por eso `MCP_PROTOCOL` debe ser `http`. El puerto debe estar entre 1 y 65535.
+
 ## Ejecución
 
-Primero asegúrate de que Ollama esté en ejecución. Luego abre **dos terminales** desde la carpeta raíz del proyecto.
+Primero asegúrate de que Ollama esté en ejecución y que `ollama list` muestre el modelo indicado en `.env`. Luego abre **dos terminales** desde la carpeta raíz del proyecto.
 
 ### Terminal 1: servidor MCP
 
     .\.venv\Scripts\Activate.ps1
     python src/servidor_mcp.py
 
-Mantén esta terminal abierta. El servidor espera las solicitudes del agente.
+La terminal muestra la URL MCP configurada, por ejemplo `http://127.0.0.1:8000/mcp`. Mantén esta terminal abierta. El servidor espera las solicitudes del agente.
 
 ### Terminal 2: agente conversacional
 
     .\.venv\Scripts\Activate.ps1
     python src/agente.py
 
-Escribe una pregunta en español. Para cerrar el agente, escribe salir.
+Al iniciar, el agente muestra la configuración efectiva y las cuatro herramientas MCP descubiertas. Cuando el modelo solicita una herramienta, también aparecen en la terminal su nombre, argumentos y resultado antes de la respuesta final. Escribe una pregunta en español. Para cerrar el agente, escribe `salir`.
 
 ### Preguntas de ejemplo
 
@@ -85,6 +104,8 @@ Escribe una pregunta en español. Para cerrar el agente, escribe salir.
 - ¿Qué mensajes se repitieron en RT-01?
 - Resume los eventos del 25 al 26 de noviembre de 2026.
 - Compara los eventos de SW-02 entre el 25 y el 26 de noviembre de 2026.
+- Para RT-01, compara el 25 de noviembre de 2026 contra el 26 y explica cómo cambió la cantidad de eventos CRITICAL.
+- Busca registros de RT-01 con severidad `URGENT` para observar el mensaje de validación de severidad no válida.
 - ¿Qué agrupaciones temporales hubo en RT-01 el 25 de noviembre, usando una separación máxima de 5 minutos?
 
 ## Archivos principales
@@ -92,18 +113,21 @@ Escribe una pregunta en español. Para cerrar el agente, escribe salir.
 - data/registros_syslog.csv: conjunto de datos de ejemplo.
 - src/analizador_syslog.py: carga, valida, filtra, resume, compara periodos y agrupa eventos por cercanía temporal.
 - src/servidor_mcp.py: publica las funciones del analizador como herramientas MCP.
-- src/agente.py: conecta la conversación con Ollama y el servidor MCP.
+- src/agente.py: carga la configuración, descubre herramientas, muestra llamadas MCP y conecta la conversación con Ollama.
+- src/configuracion.py: lee y valida `.env`; comparte las URL y parámetros entre agente y servidor.
+- .env.example: configuración de ejemplo, sin secretos.
+- .gitignore: excluye el entorno virtual y `.env` local.
 - requirements.txt: dependencias de Python instalables con pip install -r requirements.txt.
 
 ## Solución de problemas
 
-- **No se puede conectar con MCP**: confirma que la terminal 1 siga ejecutando servidor_mcp.py.
+- **No se puede conectar con MCP**: confirma que la terminal 1 siga ejecutando `servidor_mcp.py` y que `MCP_PROTOCOL`, `MCP_HOST`, `MCP_PORT` y `MCP_PATH` en `.env` coincidan con la URL mostrada por el agente.
 - **No se puede conectar con Ollama o no encuentra el modelo**: abre Ollama y confirma que ollama list muestre gemma4:e4b. Si falta, ejecuta ollama pull gemma4:e4b.
 - **No encuentra un módulo de Python**: activa .venv y ejecuta python -m pip install -r requirements.txt.
 
 ## Evidencia de ejecución
 
-Las siguientes capturas muestran el inicio del servidor MCP, la inicialización del agente y dos consultas realizadas sobre los registros simulados.
+La práctica solicita evidencias del servidor accesible, la configuración visible, el descubrimiento de herramientas, una llamada real con su resultado y un error controlado. Guarda las capturas nuevas en `docs/capturas/` después de actualizar y ejecutar el proyecto. Las capturas anteriores de consultas pueden conservarse como ejemplos adicionales.
 
 ### 1. Servidor MCP en ejecución
 
@@ -111,24 +135,22 @@ El servidor inicia correctamente y queda escuchando en la dirección local http:
 
 ![Servidor MCP en ejecución](docs/capturas/01-servidor-mcp.png)
 
-### 2. Agente listo para recibir preguntas
+### 2. Configuración y herramientas descubiertas
 
-El agente se conecta y muestra la solicitud para que el usuario escriba una pregunta.
+La captura debe mostrar el modelo, la URL de Ollama, la URL MCP y las cuatro herramientas descubiertas.
 
-![Agente inicializado](docs/capturas/02-agente-inicializado.png)
+![Configuración y herramientas descubiertas](docs/capturas/02-configuracion-y-herramientas.png)
 
-### 3. Consulta de eventos críticos de RT-01
+### 3. Flujo completo de una llamada MCP
 
-Pregunta: **¿Cuántos eventos críticos tuvo RT-01 y cuáles son?**
+Usa una pregunta que necesite datos. La captura debe mostrar la pregunta, el nombre de la herramienta, sus argumentos, el resultado MCP y la respuesta final de Gemma.
 
-El agente encuentra tres eventos críticos y muestra sus marcas de tiempo y mensajes.
+![Flujo de llamada MCP](docs/capturas/03-flujo-llamada-mcp.png)
 
-![Consulta de eventos críticos en RT-01](docs/capturas/03-eventos-criticos-rt-01.png)
+### 4. Error controlado de validación
 
-### 4. Consulta de errores de SW-02
+Pregunta de ejemplo: **Busca registros con severidad URGENT para el 25 de noviembre de 2026.** La herramienta debe devolver un mensaje comprensible sobre la severidad no válida y el agente debe explicarlo sin inventar resultados.
 
-Pregunta: **¿Qué eventos de error tuvo SW-02?**
+![Error controlado de validación](docs/capturas/04-error-validacion.png)
 
-El agente encuentra dos eventos de error y muestra sus marcas de tiempo y mensajes.
-
-![Consulta de errores en SW-02](docs/capturas/04-errores-sw-02.png)
+Las capturas de respuestas anteriores pueden añadirse como evidencia complementaria.
