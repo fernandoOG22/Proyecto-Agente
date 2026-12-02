@@ -13,23 +13,19 @@ MAX_RONDAS_HERRAMIENTAS = 5
 
 INSTRUCCIONES = """
 Eres un asistente que analiza registros Syslog guardados en el CSV del proyecto.
-Cuando una respuesta dependa de esos registros, consulta las herramientas MCP antes
-de responder. No inventes eventos, fechas, dispositivos, severidades ni cifras.
+Consulta herramientas MCP cuando la pregunta dependa de esos datos. No inventes
+cifras ni afirmes que puedes modificar los registros.
 
-La herramienta comparar_periodos_registros devuelve conteos separados por
-severidad para cada periodo. Si el usuario pregunta cómo cambió un conteo,
-interpreta "cambió", "aumentó" o "disminuyó" como una comparación de datos,
-no como una solicitud para modificar los registros. Para comparar la severidad
-de un dispositivo entre fechas, llama a comparar_periodos_registros con el
-dispositivo y los dos intervalos solicitados, y explica la diferencia usando
-eventos_por_severidad y variacion_periodo_2_respecto_a_periodo_1.
+Responde solo lo preguntado, normalmente en 1 a 3 frases. No uses títulos,
+introducciones, conclusiones repetidas, tablas ni emojis. No repitas argumentos
+o resultados que ya aparecen en la consola. En comparaciones, muestra solo los
+conteos solicitados y su diferencia; si piden desglose por severidad, usa una
+línea compacta por severidad. Si la base es cero, indica que el porcentaje no
+aplica. Interpreta "cómo cambió" como comparar datos, no modificarlos.
 
-No afirmes que puedes modificar registros; este agente solo los consulta.
-Explica tus conclusiones con base en el resultado MCP. Si no hay coincidencias,
-dilo claramente. Cuando informes agrupaciones temporales, describe la cercanía entre
-eventos y los mensajes registrados, pero aclara que la agrupación por tiempo no
-demuestra una causa común. Responde en español y mantente enfocado en el análisis
-Syslog.
+Para agrupaciones temporales, informa el intervalo, número de eventos y mensajes.
+Aclara brevemente que la cercanía temporal no demuestra una causa común. Responde
+en español.
 """
 
 
@@ -72,6 +68,100 @@ def obtener_texto_resultado(resultado: Any) -> str:
     return "\n".join(bloques_texto) or "La herramienta no devolvió contenido."
 
 
+def formatear_argumentos(nombre: str, argumentos: dict[str, Any]) -> str:
+    """Resume los argumentos MCP en una sola línea."""
+    if nombre == "comparar_periodos_registros":
+        return (
+            f"dispositivo={argumentos.get('device') or 'todos'}; "
+            f"periodo1={argumentos.get('period_1_start')}..{argumentos.get('period_1_end')}; "
+            f"periodo2={argumentos.get('period_2_start')}..{argumentos.get('period_2_end')}"
+        )
+    valores = {
+        clave: valor for clave, valor in argumentos.items()
+        if valor is not None and valor != ""
+    }
+    return ", ".join(f"{clave}={valor}" for clave, valor in valores.items()) or "sin filtros"
+
+
+def resumir_resultado_consola(nombre: str, contenido: str) -> str:
+    """Resume la salida MCP en una línea y conserva el resultado completo para Gemma."""
+    try:
+        datos = json.loads(contenido)
+    except (TypeError, json.JSONDecodeError):
+        return str(contenido).replace("\\n", " ")[:180]
+
+    if not isinstance(datos, dict):
+        return str(datos)[:180]
+    if "error" in datos:
+        return f"Error: {datos['error']}"
+
+    if nombre == "comparar_periodos_registros":
+        p1 = datos.get("periodo_1", {})
+        p2 = datos.get("periodo_2", {})
+        variacion = datos.get("variacion_periodo_2_respecto_a_periodo_1", {})
+        conteos1 = p1.get("eventos_por_severidad", {})
+        conteos2 = p2.get("eventos_por_severidad", {})
+        cambios = variacion.get("eventos_por_severidad", {})
+        partes = []
+        for sev in ("CRITICAL", "ERROR", "WARNING", "INFO"):
+            cambio = cambios.get(sev, {})
+            porcentaje = cambio.get("porcentaje")
+            porc_txt = f"{porcentaje:+.1f}%" if porcentaje is not None else "% n/a"
+            partes.append(
+                f"{sev} {conteos1.get(sev, 0)}→{conteos2.get(sev, 0)} "
+                f"({cambio.get('diferencia', 0):+d}; {porc_txt})"
+            )
+        return (
+            f"{p1.get('inicio', '')}→{p2.get('inicio', '')}: "
+            + "; ".join(partes)
+        )
+
+    if nombre == "detectar_agrupaciones_temporales":
+        grupos = datos.get("agrupaciones", [])
+        if not grupos:
+            return f"0 agrupaciones; {datos.get('total_eventos_analizados', 0)} eventos revisados."
+        resumenes = []
+        for grupo in grupos[:2]:
+            inicio = grupo.get("inicio", "").split("T")[-1]
+            fin = grupo.get("fin", "").split("T")[-1]
+            resumenes.append(
+                f"{grupo.get('cantidad_eventos', 0)} eventos {inicio}–{fin}, "
+                f"{grupo.get('duracion_minutos', 0)} min"
+            )
+        return f"{len(grupos)} agrupación(es): " + " | ".join(resumenes)
+
+    if nombre == "buscar_registros":
+        eventos = datos.get("eventos", [])
+        return f"{len(eventos)} coincidencia(s)."
+
+    if nombre == "resumir_registros":
+        conteos = datos.get("eventos_por_severidad", {})
+        detalle = ", ".join(f"{sev} {n}" for sev, n in conteos.items())
+        return f"{datos.get('total_eventos', 0)} eventos; {detalle}."
+
+    return json.dumps(datos, ensure_ascii=False, separators=(", ", ": "))[:180]
+
+
+def manejar_cierre_socket_windows(
+    loop: asyncio.AbstractEventLoop,
+    contexto: dict[str, Any],
+) -> None:
+    """Filtra únicamente el aviso de cierre WinError 10054 del callback Proactor."""
+    error = contexto.get("exception")
+    mensaje = str(contexto.get("message", ""))
+    codigo = getattr(error, "winerror", None)
+    if codigo is None and isinstance(error, ConnectionResetError) and error.args:
+        codigo = error.args[0]
+
+    if (
+        isinstance(error, ConnectionResetError)
+        and codigo == 10054
+        and "_call_connection_lost" in mensaje
+    ):
+        return
+    loop.default_exception_handler(contexto)
+
+
 async def responder_pregunta(
     cliente_ollama: AsyncClient,
     cliente_mcp: Any,
@@ -85,6 +175,7 @@ async def responder_pregunta(
         model=modelo,
         messages=historial,
         tools=herramientas_ollama,
+        options={"temperature": 0.2, "num_predict": 160},
     )
 
     rondas = 0
@@ -95,11 +186,7 @@ async def responder_pregunta(
             nombre = llamada.function.name
             argumentos = dict(llamada.function.arguments)
 
-            print(f"\nLlamada MCP solicitada por el modelo: {nombre}")
-            print(
-                "Argumentos: "
-                + json.dumps(argumentos, ensure_ascii=False, indent=2)
-            )
+            print(f"\nMCP > {nombre} ({formatear_argumentos(nombre, argumentos)})")
 
             if nombre not in nombres_herramientas:
                 contenido = json.dumps(
@@ -110,8 +197,7 @@ async def responder_pregunta(
                 resultado = await cliente_mcp.call_tool(nombre, argumentos)
                 contenido = obtener_texto_resultado(resultado)
 
-            print("Resultado recibido de MCP:")
-            print(contenido)
+            print(f"MCP < {resumir_resultado_consola(nombre, contenido)}")
 
             historial.append(
                 {
@@ -126,6 +212,7 @@ async def responder_pregunta(
             model=modelo,
             messages=historial,
             tools=herramientas_ollama,
+            options={"temperature": 0.2, "num_predict": 160},
         )
 
     if respuesta.message.tool_calls:
@@ -176,9 +263,7 @@ async def iniciar_chat() -> None:
                 herramienta.name for herramienta in herramientas_mcp
             }
 
-            print("Herramientas MCP descubiertas:")
-            for herramienta in herramientas_mcp:
-                print(f"- {herramienta.name}: {herramienta.description}")
+            print(f"Herramientas MCP: {', '.join(sorted(nombres_herramientas))}")
             print("\nEscribe 'salir' para terminar.\n")
 
             while True:
@@ -225,4 +310,10 @@ async def iniciar_chat() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(iniciar_chat())
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    loop.set_exception_handler(manejar_cierre_socket_windows)
+    try:
+        loop.run_until_complete(iniciar_chat())
+    finally:
+        loop.close()
