@@ -124,15 +124,38 @@ def resumir_resultado_consola(nombre: str, contenido: str) -> str:
         for grupo in grupos[:2]:
             inicio = grupo.get("inicio", "").split("T")[-1]
             fin = grupo.get("fin", "").split("T")[-1]
-            resumenes.append(
+            severidades = ", ".join(
+                f"{sev}={cantidad}"
+                for sev, cantidad in grupo.get("eventos_por_severidad", {}).items()
+            )
+            mensajes = list(dict.fromkeys(
+                evento.get("message", "") for evento in grupo.get("eventos", [])
+                if evento.get("message")
+            ))
+            detalle = "; ".join(m[:70] for m in mensajes[:2])
+            resumen = (
                 f"{grupo.get('cantidad_eventos', 0)} eventos {inicio}–{fin}, "
                 f"{grupo.get('duracion_minutos', 0)} min"
             )
+            if severidades:
+                resumen += f"; {severidades}"
+            if detalle:
+                resumen += f'; "{detalle}"'
+            resumenes.append(resumen)
         return f"{len(grupos)} agrupación(es): " + " | ".join(resumenes)
 
     if nombre == "buscar_registros":
         eventos = datos.get("eventos", [])
-        return f"{len(eventos)} coincidencia(s)."
+        if not eventos:
+            return "0 coincidencias."
+        muestras = []
+        for evento in eventos[:2]:
+            mensaje = evento.get("message", "")[:70]
+            muestras.append(
+                f"{evento.get('timestamp')} {evento.get('severity')}: {mensaje}"
+            )
+        extra = f" (+{len(eventos) - 2} más)" if len(eventos) > 2 else ""
+        return f"{len(eventos)} coincidencia(s): " + " | ".join(muestras) + extra
 
     if nombre == "resumir_registros":
         conteos = datos.get("eventos_por_severidad", {})
