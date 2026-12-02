@@ -26,7 +26,10 @@ eventos_por_severidad y variacion_periodo_2_respecto_a_periodo_1.
 
 No afirmes que puedes modificar registros; este agente solo los consulta.
 Explica tus conclusiones con base en el resultado MCP. Si no hay coincidencias,
-dilo claramente. Responde en español y mantente enfocado en el análisis Syslog.
+dilo claramente. Cuando informes agrupaciones temporales, describe la cercanía entre
+eventos y los mensajes registrados, pero aclara que la agrupación por tiempo no
+demuestra una causa común. Responde en español y mantente enfocado en el análisis
+Syslog.
 """
 
 
@@ -48,11 +51,18 @@ def preparar_herramientas(herramientas_mcp: list[Any]) -> list[dict[str, Any]]:
 def obtener_texto_resultado(resultado: Any) -> str:
     """Extrae texto legible de la respuesta de una herramienta MCP."""
     if resultado.structured_content is not None:
-        return json.dumps(
-            resultado.structured_content,
-            ensure_ascii=False,
-            indent=2,
-        )
+        contenido = resultado.structured_content
+
+        # Algunos servidores MCP devuelven el JSON de la herramienta dentro
+        # de la propiedad "result" como una cadena; se vuelve a parsear para
+        # mostrarlo y enviarlo al modelo de forma legible.
+        if isinstance(contenido, dict) and isinstance(contenido.get("result"), str):
+            try:
+                contenido = json.loads(contenido["result"])
+            except json.JSONDecodeError:
+                pass
+
+        return json.dumps(contenido, ensure_ascii=False, indent=2)
 
     bloques_texto = [
         bloque.text
