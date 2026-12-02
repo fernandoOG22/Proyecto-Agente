@@ -6,26 +6,30 @@ from typing import Any
 
 from mcp import Client
 from ollama import AsyncClient
+from rich.console import Console
+from rich.markdown import Markdown
+from rich.panel import Panel
+from rich.table import Table
+from rich.text import Text
 
 from configuracion import Configuracion, cargar_configuracion
 
 MAX_RONDAS_HERRAMIENTAS = 5
+consola = Console()
 
 INSTRUCCIONES = """
 Eres un asistente que analiza registros Syslog guardados en el CSV del proyecto.
 Consulta herramientas MCP cuando la pregunta dependa de esos datos. No inventes
 cifras ni afirmes que puedes modificar los registros.
 
-Responde solo lo preguntado, normalmente en 1 a 3 frases. No uses títulos,
-introducciones, conclusiones repetidas, tablas ni emojis. No repitas argumentos
-o resultados que ya aparecen en la consola. En comparaciones, muestra solo los
-conteos solicitados y su diferencia; si piden desglose por severidad, usa una
-línea compacta por severidad. Si la base es cero, indica que el porcentaje no
-aplica. Interpreta "cómo cambió" como comparar datos, no modificarlos.
+Responde directamente y con brevedad, normalmente en 1 a 3 frases.
+Usa viñetas solo cuando una comparación o lista sea más clara. No incluyas
+introducciones ni conclusiones repetidas. Interpreta "cómo cambió" como comparar
+datos, no modificarlos. Si la base de un porcentaje es cero, indica que no aplica.
 
-Para agrupaciones temporales, informa el intervalo, número de eventos y mensajes.
-Aclara brevemente que la cercanía temporal no demuestra una causa común. Responde
-en español.
+Para agrupaciones temporales, informa el intervalo, cantidad de eventos,
+severidades y mensajes relevantes. Aclara que la cercanía temporal no demuestra
+una causa común. Responde en español.
 """
 
 
@@ -83,118 +87,209 @@ def formatear_argumentos(nombre: str, argumentos: dict[str, Any]) -> str:
     return ", ".join(f"{clave}={valor}" for clave, valor in valores.items()) or "sin filtros"
 
 
-def resumir_resultado_consola(
-    nombre: str, contenido: str, pregunta: str = ""
-) -> str:
-    """Resume la salida MCP en una línea y conserva el resultado completo para Gemma."""
+def severidades_solicitadas(pregunta: str) -> tuple[list[str], bool]:
+    """Devuelve las severidades pedidas y si se solicitó el desglose completo."""
+    consulta = pregunta.casefold()
+    pide_desglose = any(
+        frase in consulta
+        for frase in ("por severidad", "desglosa", "desglose", "cada severidad")
+    )
+    equivalencias = {
+        "CRITICAL": ("critical", "crítico", "critico", "crítica", "critica"),
+        "ERROR": ("error", "errores"),
+        "WARNING": ("warning", "advertencia", "advertencias"),
+        "INFO": ("info", "informativo", "informativos"),
+    }
+    seleccion = [
+        severidad
+        for severidad, terminos in equivalencias.items()
+        if any(termino in consulta for termino in terminos)
+    ]
+    return seleccion, pide_desglose
+
+
+def mostrar_llamada_mcp(nombre: str, argumentos: dict[str, Any]) -> None:
+    """Muestra herramienta y argumentos con poco ruido visual."""
+    consola.print(f"[bold cyan]MCP → {nombre}[/]")
+    consola.print(
+        Text(f"   Parámetros: {formatear_argumentos(nombre, argumentos)}", style="dim")
+    )
+
+
+def mostrar_resultado_mcp(
+    nombre: str,
+    contenido: str,
+    pregunta: str = "",
+) -> None:
+    """Presenta los datos útiles de cada herramienta en tablas compactas."""
     try:
         datos = json.loads(contenido)
     except (TypeError, json.JSONDecodeError):
-        return str(contenido).replace("\\n", " ")[:180]
+        consola.print(Panel(Text(str(contenido)[:300]), title="Resultado MCP"))
+        return
 
     if not isinstance(datos, dict):
-        return str(datos)[:180]
+        consola.print(Panel(Text(str(datos)[:300]), title="Resultado MCP"))
+        return
     if "error" in datos:
-        return f"Error: {datos['error']}"
+        consola.print(
+            Panel(
+                Text(str(datos["error"]), style="bold red"),
+                title="Validación MCP",
+                border_style="red",
+            )
+        )
+        return
 
     if nombre == "comparar_periodos_registros":
         p1 = datos.get("periodo_1", {})
         p2 = datos.get("periodo_2", {})
         variacion = datos.get("variacion_periodo_2_respecto_a_periodo_1", {})
-        conteos1 = p1.get("eventos_por_severidad", {})
-        conteos2 = p2.get("eventos_por_severidad", {})
+        c1 = p1.get("eventos_por_severidad", {})
+        c2 = p2.get("eventos_por_severidad", {})
         cambios = variacion.get("eventos_por_severidad", {})
-        consulta = pregunta.casefold()
-        pide_desglose = any(
-            frase in consulta
-            for frase in ("por severidad", "desglosa", "desglose", "cada severidad")
-        )
-        terminos_severidad = {
-            "CRITICAL": ("critical", "crítico", "critico", "crítica", "critica"),
-            "ERROR": ("error", "errores"),
-            "WARNING": ("warning", "advertencia", "advertencias"),
-            "INFO": ("info", "informativo", "informativos"),
-        }
-        seleccion = [
-            severidad
-            for severidad, terminos in terminos_severidad.items()
-            if any(termino in consulta for termino in terminos)
-        ]
+        seleccion, pide_desglose = severidades_solicitadas(pregunta)
+
+        tabla = Table(show_header=True, header_style="bold cyan", box=None)
+        tabla.add_column("Severidad")
+        tabla.add_column(str(p1.get("inicio", "Periodo 1")), justify="right")
+        tabla.add_column(str(p2.get("inicio", "Periodo 2")), justify="right")
+        tabla.add_column("Cambio", justify="right")
 
         if pide_desglose:
             seleccion = ["CRITICAL", "ERROR", "WARNING", "INFO"]
-        elif not seleccion:
-            total1 = p1.get("total_eventos", 0)
-            total2 = p2.get("total_eventos", 0)
-            cambio_total = variacion.get("total_eventos", {})
-            pct = cambio_total.get("porcentaje")
-            pct_txt = f"{pct:+.1f}%" if pct is not None else "% n/a"
-            return (
-                f"Total {total1}→{total2} "
-                f"({cambio_total.get('diferencia', 0):+d}; {pct_txt})"
-            )
-
-        partes = []
-        for sev in seleccion:
-            cambio = cambios.get(sev, {})
+        if seleccion:
+            for severidad in seleccion:
+                cambio = cambios.get(severidad, {})
+                porcentaje = cambio.get("porcentaje")
+                pct = f"{porcentaje:+.1f}%" if porcentaje is not None else "n/a"
+                tabla.add_row(
+                    severidad,
+                    str(c1.get(severidad, 0)),
+                    str(c2.get(severidad, 0)),
+                    f"{cambio.get('diferencia', 0):+d} ({pct})",
+                )
+            titulo = "Comparación por severidad"
+        else:
+            cambio = variacion.get("total_eventos", {})
             porcentaje = cambio.get("porcentaje")
-            porc_txt = f"{porcentaje:+.1f}%" if porcentaje is not None else "% n/a"
-            partes.append(
-                f"{sev} {conteos1.get(sev, 0)}→{conteos2.get(sev, 0)} "
-                f"({cambio.get('diferencia', 0):+d}; {porc_txt})"
+            pct = f"{porcentaje:+.1f}%" if porcentaje is not None else "n/a"
+            tabla.add_row(
+                "Total",
+                str(p1.get("total_eventos", 0)),
+                str(p2.get("total_eventos", 0)),
+                f"{cambio.get('diferencia', 0):+d} ({pct})",
             )
-        return (
-            f"{p1.get('inicio', '')}→{p2.get('inicio', '')}: "
-            + "; ".join(partes)
-        )
+            titulo = "Comparación de periodos"
+
+        consola.print(Panel(tabla, title=titulo, border_style="cyan", expand=False))
+        return
 
     if nombre == "detectar_agrupaciones_temporales":
         grupos = datos.get("agrupaciones", [])
         if not grupos:
-            return f"0 agrupaciones; {datos.get('total_eventos_analizados', 0)} eventos revisados."
-        resumenes = []
-        for grupo in grupos[:2]:
+            consola.print(
+                Panel(
+                    f"No se encontraron agrupaciones en "
+                    f"{datos.get('total_eventos_analizados', 0)} eventos analizados.",
+                    title="Agrupaciones temporales",
+                    border_style="cyan",
+                    expand=False,
+                )
+            )
+            return
+
+        tabla = Table(show_header=True, header_style="bold cyan", box=None)
+        tabla.add_column("#", justify="right")
+        tabla.add_column("Intervalo")
+        tabla.add_column("Eventos", justify="right")
+        tabla.add_column("Severidades")
+        tabla.add_column("Mensajes")
+
+        for numero, grupo in enumerate(grupos[:5], start=1):
             inicio = grupo.get("inicio", "").split("T")[-1]
             fin = grupo.get("fin", "").split("T")[-1]
             severidades = ", ".join(
-                f"{sev}={cantidad}"
+                f"{sev} {cantidad}"
                 for sev, cantidad in grupo.get("eventos_por_severidad", {}).items()
-            )
+            ) or "—"
             mensajes = list(dict.fromkeys(
-                evento.get("message", "") for evento in grupo.get("eventos", [])
+                evento.get("message", "")
+                for evento in grupo.get("eventos", [])
                 if evento.get("message")
             ))
-            detalle = "; ".join(m[:70] for m in mensajes[:2])
-            resumen = (
-                f"{grupo.get('cantidad_eventos', 0)} eventos {inicio}–{fin}, "
-                f"{grupo.get('duracion_minutos', 0)} min"
+            texto_mensajes = "; ".join(mensaje[:65] for mensaje in mensajes[:2]) or "—"
+            tabla.add_row(
+                str(numero),
+                f"{inicio}–{fin} ({grupo.get('duracion_minutos', 0)} min)",
+                str(grupo.get("cantidad_eventos", 0)),
+                severidades,
+                texto_mensajes,
             )
-            if severidades:
-                resumen += f"; {severidades}"
-            if detalle:
-                resumen += f'; "{detalle}"'
-            resumenes.append(resumen)
-        return f"{len(grupos)} agrupación(es): " + " | ".join(resumenes)
+
+        titulo = (
+            f"Agrupaciones temporales · {len(grupos)} grupo(s), "
+            f"{datos.get('total_eventos_analizados', 0)} evento(s) revisados"
+        )
+        consola.print(Panel(tabla, title=titulo, border_style="cyan", expand=False))
+        if len(grupos) > 5:
+            consola.print(Text(f"Se omitieron {len(grupos) - 5} grupos adicionales.", style="dim"))
+        return
 
     if nombre == "buscar_registros":
         eventos = datos.get("eventos", [])
-        if not eventos:
-            return "0 coincidencias."
-        muestras = []
-        for evento in eventos[:2]:
-            mensaje = evento.get("message", "")[:70]
-            muestras.append(
-                f"{evento.get('timestamp')} {evento.get('severity')}: {mensaje}"
+        tabla = Table(show_header=True, header_style="bold cyan", box=None)
+        tabla.add_column("Fecha")
+        tabla.add_column("Dispositivo")
+        tabla.add_column("Severidad")
+        tabla.add_column("Mensaje")
+        for evento in eventos[:5]:
+            tabla.add_row(
+                str(evento.get("timestamp", "")),
+                str(evento.get("device", "")),
+                str(evento.get("severity", "")),
+                str(evento.get("message", ""))[:75],
             )
-        extra = f" (+{len(eventos) - 2} más)" if len(eventos) > 2 else ""
-        return f"{len(eventos)} coincidencia(s): " + " | ".join(muestras) + extra
+        titulo = f"Búsqueda · {datos.get('total_encontrado', len(eventos))} coincidencia(s)"
+        consola.print(Panel(tabla, title=titulo, border_style="cyan", expand=False))
+        if len(eventos) > 5:
+            consola.print(Text(f"Se omitieron {len(eventos) - 5} registros adicionales.", style="dim"))
+        return
 
     if nombre == "resumir_registros":
-        conteos = datos.get("eventos_por_severidad", {})
-        detalle = ", ".join(f"{sev} {n}" for sev, n in conteos.items())
-        return f"{datos.get('total_eventos', 0)} eventos; {detalle}."
+        tabla = Table(show_header=True, header_style="bold cyan", box=None)
+        tabla.add_column("Categoría")
+        tabla.add_column("Detalle")
+        tabla.add_row("Eventos totales", str(datos.get("total_eventos", 0)))
+        for severidad, cantidad in datos.get("eventos_por_severidad", {}).items():
+            tabla.add_row("Severidad", f"{severidad}: {cantidad}")
+        for dispositivo, cantidad in datos.get("eventos_por_dispositivo", {}).items():
+            tabla.add_row("Dispositivo", f"{dispositivo}: {cantidad}")
+        repetidos = datos.get("mensajes_repetidos", [])
+        for repetido in repetidos[:3]:
+            tabla.add_row(
+                "Mensaje repetido",
+                f"{repetido.get('device')}: {repetido.get('message')} "
+                f"(×{repetido.get('count')})",
+            )
+        consola.print(Panel(tabla, title="Resumen Syslog", border_style="cyan", expand=False))
+        if len(repetidos) > 3:
+            consola.print(Text(f"Se omitieron {len(repetidos) - 3} mensajes repetidos.", style="dim"))
+        return
 
-    return json.dumps(datos, ensure_ascii=False, separators=(", ", ": "))[:180]
+    consola.print(Panel(Text(contenido[:500]), title="Resultado MCP", border_style="cyan"))
+
+
+def mostrar_respuesta_agente(texto: str) -> None:
+    """Renderiza Markdown breve de Gemma dentro de un panel."""
+    consola.print(
+        Panel(
+            Markdown(texto),
+            title="Agente",
+            border_style="green",
+            expand=False,
+        )
+    )
 
 
 def manejar_cierre_socket_windows(
@@ -251,7 +346,8 @@ async def responder_pregunta(
                 ),
                 "",
             )
-            print(f"\nMCP > {nombre} ({formatear_argumentos(nombre, argumentos)})")
+            consola.print()
+            mostrar_llamada_mcp(nombre, argumentos)
 
             if nombre not in nombres_herramientas:
                 contenido = json.dumps(
@@ -262,10 +358,7 @@ async def responder_pregunta(
                 resultado = await cliente_mcp.call_tool(nombre, argumentos)
                 contenido = obtener_texto_resultado(resultado)
 
-            print(
-                "MCP < "
-                + resumir_resultado_consola(nombre, contenido, pregunta_actual)
-            )
+            mostrar_resultado_mcp(nombre, contenido, pregunta_actual)
 
             historial.append(
                 {
@@ -402,7 +495,7 @@ async def iniciar_chat() -> None:
                     )
                     continue
 
-                print(f"Agente: {texto}\n")
+                mostrar_respuesta_agente(texto)
 
     except Exception as error:
         print(
