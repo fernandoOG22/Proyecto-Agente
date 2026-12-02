@@ -316,7 +316,7 @@ async def responder_pregunta(
             return await responder_pregunta(
                 cliente_ollama,
                 cliente_mcp,
-                herramientas_ollama,
+                herramientas_ollama if not hay_resultado_mcp else [],
                 nombres_herramientas,
                 historial,
                 modelo,
