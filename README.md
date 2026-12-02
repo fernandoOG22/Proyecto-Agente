@@ -23,6 +23,8 @@ El servidor MCP escucha en http://127.0.0.1:8000/mcp y Ollama en http://127.0.0.
 
 - **buscar_registros**: filtra por dispositivo, severidad, fecha inicial, fecha final o texto del mensaje.
 - **resumir_registros**: cuenta eventos por severidad y dispositivo, y muestra mensajes repetidos; permite filtrar por dispositivo y fechas.
+- **comparar_periodos_registros**: compara dos intervalos por severidad y dispositivo; devuelve diferencias absolutas y porcentuales.
+- **detectar_agrupaciones_temporales**: agrupa eventos consecutivos del mismo dispositivo si la separación entre ellos no supera el intervalo indicado. Muestra la secuencia temporal, sin afirmar que exista una causa común.
 
 ## Requisitos
 
@@ -82,11 +84,13 @@ Escribe una pregunta en español. Para cerrar el agente, escribe salir.
 - Busca errores del dispositivo SW-01.
 - ¿Qué mensajes se repitieron en RT-01?
 - Resume los eventos del 25 al 26 de noviembre de 2026.
+- Compara los eventos de SW-02 entre el 25 y el 26 de noviembre de 2026.
+- ¿Qué agrupaciones temporales hubo en RT-01 el 25 de noviembre, usando una separación máxima de 5 minutos?
 
 ## Archivos principales
 
 - data/registros_syslog.csv: conjunto de datos de ejemplo.
-- src/analizador_syslog.py: carga, valida, filtra y resume registros.
+- src/analizador_syslog.py: carga, valida, filtra, resume, compara periodos y agrupa eventos por cercanía temporal.
 - src/servidor_mcp.py: publica las funciones del analizador como herramientas MCP.
 - src/agente.py: conecta la conversación con Ollama y el servidor MCP.
 - requirements.txt: dependencias de Python instalables con pip install -r requirements.txt.
