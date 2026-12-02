@@ -95,7 +95,7 @@ La terminal muestra la URL MCP configurada, por ejemplo `http://127.0.0.1:8000/m
     .\.venv\Scripts\Activate.ps1
     python src/agente.py
 
-Al iniciar, el agente muestra la configuración efectiva y las cuatro herramientas MCP descubiertas. Cuando el modelo solicita una herramienta, la terminal muestra en formato compacto su nombre, los argumentos relevantes y un resumen del resultado antes de la respuesta final. Escribe una pregunta en español. Para cerrar el agente, escribe `salir`.
+Al iniciar, el agente muestra la configuración efectiva y las cuatro herramientas MCP descubiertas. Cuando el modelo solicita una herramienta, la terminal muestra su nombre y parámetros, y presenta el resultado en una tabla o panel según la consulta: eventos encontrados, comparación por severidad, agrupaciones temporales o resumen. Después muestra la respuesta de Gemma en un panel. Para evitar saturar la consola, las búsquedas y agrupaciones muestran como máximo cinco filas, con una nota si hay más resultados. Escribe una pregunta en español. Para cerrar el agente, escribe `salir`.
 
 ### Preguntas de ejemplo
 
