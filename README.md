@@ -88,7 +88,7 @@ Primero asegúrate de que Ollama esté en ejecución y que `ollama list` muestre
     .\.venv\Scripts\Activate.ps1
     python src/servidor_mcp.py
 
-La terminal muestra la URL MCP configurada, por ejemplo `http://127.0.0.1:8000/mcp`. Mantén esta terminal abierta. El servidor espera las solicitudes del agente.
+La terminal muestra la URL MCP configurada, por ejemplo `http://127.0.0.1:8000/mcp`. El servidor usa respuestas JSON de una sola respuesta HTTP para evitar mantener abierto el flujo SSE. Mantén esta terminal abierta.
 
 ### Terminal 2: agente conversacional
 
