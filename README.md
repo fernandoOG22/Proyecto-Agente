@@ -2,7 +2,7 @@
 
 ## Introducción
 
-Este proyecto es un agente conversacional local que permite consultar y resumir registros de red almacenados en un archivo CSV. El usuario escribe preguntas en español y el modelo Gemma 4 e2b, ejecutado mediante Ollama, puede solicitar herramientas para buscar eventos o generar resúmenes.
+Este proyecto es un agente conversacional local que permite consultar y resumir registros de red almacenados en un archivo CSV. El usuario escribe preguntas en español y el modelo Gemma 4 e4b, ejecutado mediante Ollama, puede solicitar herramientas para buscar eventos o generar resúmenes.
 
 El sistema utiliza **Python** para procesar los registros, **MCP (Model Context Protocol)** para exponer las funciones de análisis como herramientas y **Ollama** para ejecutar el modelo localmente.
 
@@ -32,7 +32,7 @@ El servidor MCP escucha en http://127.0.0.1:8000/mcp y Ollama en http://127.0.0.
 - Python 3.11 o posterior.
 - Git, si se clonará el repositorio.
 - Ollama instalado y en ejecución.
-- El modelo gemma4:e2b descargado en Ollama.
+- El modelo gemma4:e4b descargado en Ollama.
 
 ## Instalación
 
@@ -52,7 +52,7 @@ Instala todas las dependencias de Python desde el archivo incluido:
 
 Instala Ollama desde su sitio oficial si aún no está instalado. Después, descarga el modelo:
 
-    ollama pull gemma4:e2b
+    ollama pull gemma4:e4b
 
 Para confirmar que el modelo está disponible:
 
@@ -98,7 +98,7 @@ Escribe una pregunta en español. Para cerrar el agente, escribe salir.
 ## Solución de problemas
 
 - **No se puede conectar con MCP**: confirma que la terminal 1 siga ejecutando servidor_mcp.py.
-- **No se puede conectar con Ollama o no encuentra el modelo**: abre Ollama y confirma que ollama list muestre gemma4:e2b. Si falta, ejecuta ollama pull gemma4:e2b.
+- **No se puede conectar con Ollama o no encuentra el modelo**: abre Ollama y confirma que ollama list muestre gemma4:e4b. Si falta, ejecuta ollama pull gemma4:e4b.
 - **No encuentra un módulo de Python**: activa .venv y ejecuta python -m pip install -r requirements.txt.
 
 ## Evidencia de ejecución
