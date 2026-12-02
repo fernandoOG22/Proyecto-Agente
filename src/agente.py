@@ -83,7 +83,9 @@ def formatear_argumentos(nombre: str, argumentos: dict[str, Any]) -> str:
     return ", ".join(f"{clave}={valor}" for clave, valor in valores.items()) or "sin filtros"
 
 
-def resumir_resultado_consola(nombre: str, contenido: str) -> str:
+def resumir_resultado_consola(
+    nombre: str, contenido: str, pregunta: str = ""
+) -> str:
     """Resume la salida MCP en una línea y conserva el resultado completo para Gemma."""
     try:
         datos = json.loads(contenido)
@@ -102,8 +104,38 @@ def resumir_resultado_consola(nombre: str, contenido: str) -> str:
         conteos1 = p1.get("eventos_por_severidad", {})
         conteos2 = p2.get("eventos_por_severidad", {})
         cambios = variacion.get("eventos_por_severidad", {})
+        consulta = pregunta.casefold()
+        pide_desglose = any(
+            frase in consulta
+            for frase in ("por severidad", "desglosa", "desglose", "cada severidad")
+        )
+        terminos_severidad = {
+            "CRITICAL": ("critical", "crítico", "critico", "crítica", "critica"),
+            "ERROR": ("error", "errores"),
+            "WARNING": ("warning", "advertencia", "advertencias"),
+            "INFO": ("info", "informativo", "informativos"),
+        }
+        seleccion = [
+            severidad
+            for severidad, terminos in terminos_severidad.items()
+            if any(termino in consulta for termino in terminos)
+        ]
+
+        if pide_desglose:
+            seleccion = ["CRITICAL", "ERROR", "WARNING", "INFO"]
+        elif not seleccion:
+            total1 = p1.get("total_eventos", 0)
+            total2 = p2.get("total_eventos", 0)
+            cambio_total = variacion.get("total_eventos", {})
+            pct = cambio_total.get("porcentaje")
+            pct_txt = f"{pct:+.1f}%" if pct is not None else "% n/a"
+            return (
+                f"Total {total1}→{total2} "
+                f"({cambio_total.get('diferencia', 0):+d}; {pct_txt})"
+            )
+
         partes = []
-        for sev in ("CRITICAL", "ERROR", "WARNING", "INFO"):
+        for sev in seleccion:
             cambio = cambios.get(sev, {})
             porcentaje = cambio.get("porcentaje")
             porc_txt = f"{porcentaje:+.1f}%" if porcentaje is not None else "% n/a"
@@ -209,6 +241,14 @@ async def responder_pregunta(
             nombre = llamada.function.name
             argumentos = dict(llamada.function.arguments)
 
+            pregunta_actual = next(
+                (
+                    elemento.get("content", "")
+                    for elemento in reversed(historial)
+                    if isinstance(elemento, dict) and elemento.get("role") == "user"
+                ),
+                "",
+            )
             print(f"\nMCP > {nombre} ({formatear_argumentos(nombre, argumentos)})")
 
             if nombre not in nombres_herramientas:
@@ -220,7 +260,10 @@ async def responder_pregunta(
                 resultado = await cliente_mcp.call_tool(nombre, argumentos)
                 contenido = obtener_texto_resultado(resultado)
 
-            print(f"MCP < {resumir_resultado_consola(nombre, contenido)}")
+            print(
+                "MCP < "
+                + resumir_resultado_consola(nombre, contenido, pregunta_actual)
+            )
 
             historial.append(
                 {
