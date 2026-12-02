@@ -224,12 +224,14 @@ async def responder_pregunta(
     nombres_herramientas: set[str],
     historial: list[Any],
     modelo: str,
+    reintento_vacio: bool = False,
 ) -> str:
     """Consulta al LLM y ejecuta por MCP las herramientas que solicite."""
     respuesta = await cliente_ollama.chat(
         model=modelo,
         messages=historial,
         tools=herramientas_ollama,
+        think=False,
         options={"temperature": 0.2, "num_predict": 160},
     )
 
@@ -278,6 +280,7 @@ async def responder_pregunta(
             model=modelo,
             messages=historial,
             tools=herramientas_ollama,
+            think=False,
             options={"temperature": 0.2, "num_predict": 160},
         )
 
@@ -287,8 +290,42 @@ async def responder_pregunta(
             "pregunta. Intenta dividirla en consultas más pequeñas."
         )
 
+    texto_final = (respuesta.message.content or "").strip()
+    if not texto_final:
+        if not reintento_vacio:
+            hay_resultado_mcp = any(
+                isinstance(elemento, dict) and elemento.get("role") == "tool"
+                for elemento in historial
+            )
+            historial.append(
+                {
+                    "role": "user",
+                    "content": (
+                        "Tu mensaje anterior quedó vacío. Responde ahora en una "
+                        "o dos frases. "
+                        + (
+                            "Usa el resultado MCP que ya está en el historial y "
+                            "no vuelvas a llamar herramientas."
+                            if hay_resultado_mcp
+                            else "Si la consulta requiere datos Syslog, usa la "
+                            "herramienta adecuada."
+                        )
+                    ),
+                }
+            )
+            return await responder_pregunta(
+                cliente_ollama,
+                cliente_mcp,
+                herramientas_ollama,
+                nombres_herramientas,
+                historial,
+                modelo,
+                reintento_vacio=True,
+            )
+        return "Gemma no generó una respuesta. Repite la pregunta."
+
     historial.append(respuesta.message)
-    return respuesta.message.content or "No recibí una respuesta de texto del modelo."
+    return texto_final
 
 
 def mostrar_configuracion(configuracion: Configuracion) -> None:
