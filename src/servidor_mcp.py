@@ -118,4 +118,5 @@ if __name__ == "__main__":
         host=configuracion.mcp_host,
         port=configuracion.mcp_port,
         streamable_http_path=configuracion.mcp_path,
+        json_response=True,
     )
