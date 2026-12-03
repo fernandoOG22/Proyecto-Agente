@@ -2,7 +2,7 @@
 
 ## Introducción
 
-Este proyecto es un agente conversacional local que permite consultar y resumir registros de red almacenados en un archivo CSV. El usuario escribe preguntas en español y el modelo Gemma 4 e4b, ejecutado mediante Ollama, puede solicitar herramientas para buscar eventos o generar resúmenes.
+Este proyecto es un agente conversacional local que permite consultar y resumir registros de red almacenados en un archivo CSV. El usuario escribe preguntas en español y el modelo Qwen 3.5 4b (`qwen3.5:4b`), ejecutado mediante Ollama, puede solicitar herramientas para buscar eventos o generar resúmenes.
 
 El sistema utiliza **Python** para procesar los registros, **MCP (Model Context Protocol)** para exponer las funciones de análisis como herramientas y **Ollama** para ejecutar el modelo localmente.
 
@@ -11,11 +11,11 @@ Los registros incluidos son simulados para la demostración. El agente analiza i
 ## Cómo funciona
 
 1. El usuario escribe una pregunta en la terminal.
-2. El agente (src/agente.py) envía la pregunta y las herramientas disponibles a Gemma mediante Ollama.
-3. Si la pregunta requiere consultar datos, Gemma solicita una herramienta MCP.
+2. El agente (src/agente.py) envía la pregunta y las herramientas disponibles a Qwen mediante Ollama.
+3. Si la pregunta requiere consultar datos, Qwen solicita una herramienta MCP.
 4. El cliente MCP llama al servidor (src/servidor_mcp.py).
 5. El servidor utiliza las funciones de src/analizador_syslog.py para buscar o resumir los registros de data/registros_syslog.csv.
-6. El resultado vuelve a Gemma, que responde al usuario en español.
+6. El resultado vuelve a Qwen, que responde al usuario en español.
 
 El servidor MCP y Ollama se ejecutan localmente. Sus direcciones se leen desde `.env`; al iniciar el agente se muestran el modelo, la URL de la API de Ollama y la URL completa del servidor MCP. El cliente también enumera las herramientas descubiertas.
 
@@ -32,7 +32,7 @@ El servidor MCP y Ollama se ejecutan localmente. Sus direcciones se leen desde `
 - Python 3.11 o posterior.
 - Git, si se clonará el repositorio.
 - Ollama instalado y en ejecución.
-- El modelo gemma4:e4b descargado en Ollama.
+- El modelo `qwen3.5:4b` descargado en Ollama.
 
 ## Instalación
 
@@ -58,7 +58,7 @@ Abre `.env` y ajusta el modelo y las direcciones si tu instalación usa otros va
 
 Instala Ollama desde su sitio oficial si aún no está instalado. Después, descarga el modelo:
 
-    ollama pull gemma4:e4b
+    ollama pull qwen3.5:4b
 
 Para confirmar que el modelo está disponible:
 
@@ -70,7 +70,7 @@ Para confirmar que el modelo está disponible:
 
 Edita `.env` para cambiar los parámetros usados por ambos programas:
 
-    OLLAMA_MODEL=gemma4:e4b
+    OLLAMA_MODEL=qwen3.5:4b
     OLLAMA_BASE_URL=http://127.0.0.1:11434
     MCP_PROTOCOL=http
     MCP_HOST=127.0.0.1
@@ -95,7 +95,7 @@ La terminal muestra la URL MCP configurada, por ejemplo `http://127.0.0.1:8000/m
     .\.venv\Scripts\Activate.ps1
     python src/agente.py
 
-Al iniciar, el agente muestra la configuración efectiva y las cuatro herramientas MCP descubiertas. Cuando el modelo solicita una herramienta, la terminal muestra su nombre y parámetros, y presenta el resultado en una tabla o panel según la consulta: eventos encontrados, comparación por severidad, agrupaciones temporales o resumen. Después, Gemma explica en 3 a 5 frases qué muestran los datos y qué ocurrió, sin repetir toda la tabla ni atribuir causas que los registros no demuestren. La respuesta aparece en un panel. Para evitar saturar la consola, las búsquedas y agrupaciones muestran como máximo cinco filas, con una nota si hay más resultados. Escribe una pregunta en español. Para cerrar el agente, escribe `salir`.
+Al iniciar, el agente muestra la configuración efectiva y las cuatro herramientas MCP descubiertas. Cuando el modelo solicita una herramienta, la terminal muestra su nombre y parámetros, y presenta el resultado en una tabla o panel según la consulta: eventos encontrados, comparación por severidad, agrupaciones temporales o resumen. Después, Qwen explica en 3 a 5 frases qué muestran los datos y qué ocurrió, sin repetir toda la tabla ni atribuir causas que los registros no demuestren. La respuesta aparece en un panel. Para evitar saturar la consola, las búsquedas y agrupaciones muestran como máximo cinco filas, con una nota si hay más resultados. Escribe una pregunta en español. Para cerrar el agente, escribe `salir`.
 
 ### Preguntas de ejemplo
 
@@ -122,7 +122,7 @@ Al iniciar, el agente muestra la configuración efectiva y las cuatro herramient
 ## Solución de problemas
 
 - **No se puede conectar con MCP**: confirma que la terminal 1 siga ejecutando `servidor_mcp.py` y que `MCP_PROTOCOL`, `MCP_HOST`, `MCP_PORT` y `MCP_PATH` en `.env` coincidan con la URL mostrada por el agente.
-- **No se puede conectar con Ollama o no encuentra el modelo**: abre Ollama y confirma que ollama list muestre gemma4:e4b. Si falta, ejecuta ollama pull gemma4:e4b.
+- **No se puede conectar con Ollama o no encuentra el modelo**: abre Ollama y confirma que ollama list muestre qwen3.5:4b. Si falta, ejecuta ollama pull qwen3.5:4b.
 - **No encuentra un módulo de Python**: activa .venv y ejecuta python -m pip install -r requirements.txt.
 
 ## Evidencia de ejecución
@@ -145,7 +145,7 @@ Captura nueva pendiente: `docs/capturas/05-configuracion-y-herramientas.png`.
 
 ### 3. Respuesta de consulta y flujo MCP
 
-La captura existente muestra la respuesta a una consulta. Para cubrir el flujo completo que pide la práctica, toma una nueva que muestre también el nombre de la herramienta invocada, sus argumentos y el resultado MCP antes de la respuesta de Gemma.
+La captura existente muestra la respuesta a una consulta. Para cubrir el flujo completo que pide la práctica, toma una nueva que muestre también el nombre de la herramienta invocada, sus argumentos y el resultado MCP antes de la respuesta de Qwen.
 
 ![Consulta de eventos críticos en RT-01](docs/capturas/03-eventos-criticos-rt-01.png)
 
